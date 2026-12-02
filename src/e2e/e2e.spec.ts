@@ -108,6 +108,7 @@ const dbUpMigrationPaths = [
   migration('default/1791200000000_add_incomplete_block_audit/up.sql'),
   migration('default/1791500000000_unspent_node_ids/up.sql'),
   migration('default/1791600000000_node_block_height/up.sql'),
+  migration('default/1791700000000_authchain_single_walk/up.sql'),
 ];
 
 const chaingraphInternalApiPort = '3201';
