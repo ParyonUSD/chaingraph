@@ -20,6 +20,7 @@ const migrations = new URL(
 const readMigration = (name: string, direction: 'down' | 'up') =>
   readFileSync(new URL(`${name}/${direction}.sql`, migrations), 'utf8');
 const singleWalk = '1791700000000_authchain_single_walk';
+const schema = 'authchain_single_walk_test';
 
 /**
  * The authchain definitions as the init migration creates them:
@@ -197,14 +198,18 @@ test.before(async (t) => {
   });
   await client.connect();
   /**
-   * Minimal stand-ins for the tables the authchain definitions read, inside a
-   * transaction-scoped schema; everything is rolled back in `after.always`.
+   * Minimal stand-ins for the tables the authchain definitions read, in a
+   * schema of their own, dropped in `after.always`. Each query commits on its
+   * own: the e2e suite runs alongside on the same server, and its unspent
+   * tracking job waits until every transaction id issued before its limits
+   * has finished (in any database), so a write transaction held open for this
+   * file's duration would keep tracking from starting there.
    */
   await client.query(/* sql */ `
-BEGIN;
-SET LOCAL statement_timeout = '60s';
-CREATE SCHEMA authchain_single_walk_test;
-SET LOCAL search_path = authchain_single_walk_test;
+SET statement_timeout = '60s';
+DROP SCHEMA IF EXISTS ${schema} CASCADE;
+CREATE SCHEMA ${schema};
+SET search_path = ${schema};
 CREATE TABLE transaction (internal_id bigserial PRIMARY KEY, hash bytea NOT NULL UNIQUE);
 CREATE TABLE output (transaction_hash bytea, output_index bigint,
   PRIMARY KEY (transaction_hash, output_index));
@@ -223,7 +228,7 @@ CREATE INDEX spent_by_index ON input (outpoint_transaction_hash, outpoint_index)
 });
 
 test.after.always(async (t) => {
-  await t.context.client.query('ROLLBACK;');
+  await t.context.client.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE;`);
   await t.context.client.end();
 });
 
